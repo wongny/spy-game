@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>言語治療教具：神祕夜間特務</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;700;900&display=swap');
+        
+        body { 
+            font-family: 'Noto Sans HK', sans-serif; 
+            background-color: #0f172a; 
+            background-image: radial-gradient(#1e293b 1px, transparent 1px);
+            background-size: 20px 20px;
+            color: #e2e8f0;
+            overscroll-behavior-y: contain; 
+        }
+        
+        .character-sprite { 
+            position: absolute;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); 
+            cursor: pointer; 
+            transform-origin: bottom center;
+        }
+        .character-sprite:hover { transform: scale(1.15); z-index: 50 !important; }
+        
+        .target-illuminated {
+            transform: scale(1.3) translateY(-10px) !important;
+            z-index: 99 !important;
+        }
+        .target-illuminated svg {
+            filter: drop-shadow(0px 0px 20px rgba(255, 255, 255, 0.9)) drop-shadow(0px 0px 10px rgba(253, 224, 71, 0.8)) brightness(1.1) contrast(1.05) !important;
+            transition: all 0.5s ease;
+        }
+        
+        #game-stage {
+            --x: 50%;
+            --y: 50%;
+            position: relative;
+            overflow: hidden;
+            background-color: #bae6fd;
+        }
+        
+        .flashlight-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 40;
+            background: radial-gradient(circle 130px at var(--x) var(--y), transparent 0%, rgba(0,0,0,0.85) 60%, rgba(0,0,0,0.98) 100%);
+            transition: background 0.8s ease-out; 
+        }
+
+        .flashlight-overlay.lights-on {
+            background: 
+                radial-gradient(circle 180px at var(--x) var(--y), transparent 0%, rgba(0,0,0,0.1) 70%),
+                linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0));
+        }
+
+        .top-secret-folder {
+            background-color: #fef3c7;
+            border: 4px dashed #b45309;
+            color: #78350f;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.1);
+        }
+
+        .stamp {
+            border: 4px solid #dc2626;
+            color: #dc2626;
+            font-weight: 900;
+            text-transform: uppercase;
+            padding: 4px 10px;
+            border-radius: 6px;
+            display: inline-block;
+            background-color: rgba(255, 255, 255, 0.9);
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 15px rgba(34, 197, 94, 0.5); }
+            50% { box-shadow: 0 0 30px rgba(34, 197, 94, 0.9); }
+        }
+        .animate-glow { animation: pulse-glow 2s infinite; }
+
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop { animation: popIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-10px); }
+            40%, 80% { transform: translateX(10px); }
+        }
+        .animate-wrong { animation: shake 0.4s ease-in-out; }
+    </style>
+</head>
+<body class="p-2 md:p-6 min-h-screen flex flex-col items-center justify-center">
+
+    <div class="max-w-5xl w-full mx-auto bg-slate-800 rounded-3xl shadow-2xl overflow-hidden border-4 border-slate-600">
+        
+        <div class="bg-gradient-to-r from-slate-900 via-gray-800 to-slate-900 p-4 border-b-4 border-emerald-500 text-center relative flex justify-between items-center">
+            <h1 class="text-2xl md:text-3xl font-black text-emerald-400 tracking-widest drop-shadow-md">
+                🕵️‍♂️ 機密檔案：代號「尋人」
+            </h1>
+            <div class="bg-black px-4 py-2 rounded-lg border border-emerald-500 text-emerald-500 font-mono font-bold text-sm">
+                破案數: <span id="score-display" class="text-xl">0</span>
+            </div>
+        </div>
+
+        <div class="p-4 md:p-6 flex flex-col gap-6">
+            
+            <div class="top-secret-folder rounded-2xl p-4 md:p-6 relative flex flex-col md:flex-row gap-6 items-center justify-between">
+                
+                <!-- 目標照片區塊 -->
+                <div class="relative flex flex-col items-center gap-2 bg-white/60 p-3 rounded-xl shadow-sm border-2 border-amber-200 min-w-[200px] h-[160px] justify-center shrink-0 z-20">
+                    <!-- 印章移到這裡，避免遮擋文字 -->
+                    <div class="absolute -top-3 -left-3 stamp text-sm md:text-base z-30 transform -rotate-12 shadow-md">TOP SECRET</div>
+                    <span class="absolute top-2 right-2 text-sm font-bold text-amber-800">🎯 目標</span>
+                    <div id="mission-visual" class="flex justify-center items-center w-full h-full pt-4">
+                        <div class="text-6xl opacity-30 filter grayscale">❓</div>
+                    </div>
+                </div>
+
+                <div class="flex-1 w-full flex flex-col items-center justify-center gap-4 z-10">
+                    
+                    <!-- 分層提示區塊 -->
+                    <div id="hint-container" class="hidden w-full max-w-2xl bg-white/90 text-slate-800 p-4 rounded-xl text-center font-bold text-xl md:text-2xl shadow-inner border-4 border-slate-300 transition-all flex-col gap-3 min-h-[80px] justify-center">
+                        
+                        <!-- Level 1: 句式框架 -->
+                        <div id="hint-level-1" class="hidden">
+                            我見到 <span class="border-b-4 border-slate-400 pb-0.5 px-6 inline-block min-w-[80px]"></span> 嗰個 <span class="border-b-4 border-slate-400 pb-0.5 px-6 inline-block min-w-[80px]"></span>
+                        </div>
+
+                        <!-- Level 2: Dropdown 選擇 -->
+                        <div id="hint-level-2" class="hidden flex-col items-center gap-3 w-full">
+                            <div class="flex flex-wrap justify-center items-center gap-2 md:gap-4 w-full">
+                                <span>我見到</span>
+                                <select id="action-select" onchange="checkDropdownAnswer()" class="bg-rose-50 border-4 border-rose-300 text-rose-700 rounded-xl px-2 py-1 md:px-4 md:py-2 outline-none focus:border-rose-500 transition-colors cursor-pointer text-lg md:text-2xl font-bold text-center appearance-none shadow-sm" style="background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%23be123c%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E'); background-repeat: no-repeat; background-position: right 0.7rem top 50%; background-size: 0.65rem auto; padding-right: 2rem;">
+                                    <option value="">(選擇動作)</option>
+                                </select>
+                                <span>嗰個</span>
+                                <select id="person-select" onchange="checkDropdownAnswer()" class="bg-blue-50 border-4 border-blue-300 text-blue-700 rounded-xl px-2 py-1 md:px-4 md:py-2 outline-none focus:border-blue-500 transition-colors cursor-pointer text-lg md:text-2xl font-bold text-center appearance-none shadow-sm" style="background-image: url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22%231d4ed8%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E'); background-repeat: no-repeat; background-position: right 0.7rem top 50%; background-size: 0.65rem auto; padding-right: 2rem;">
+                                    <option value="">(選擇人物)</option>
+                                    <option value="男仔">男仔</option>
+                                    <option value="女仔">女仔</option>
+                                </select>
+                            </div>
+                            <div id="dropdown-feedback" class="text-sm md:text-base font-bold hidden px-4 py-1 rounded-full w-full"></div>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-2 lg:gap-3 flex-wrap justify-center w-full">
+                        <button onclick="toggleHint(1)" id="hint-btn-1" class="bg-sky-500 text-white p-3 rounded-xl font-bold text-lg hover:bg-sky-600 transition shadow-lg border-b-4 border-sky-700 active:translate-y-1 active:border-b-0">
+                            📝 句式提示
+                        </button>
+                        <button onclick="toggleHint(2)" id="hint-btn-2" class="bg-indigo-500 text-white p-3 rounded-xl font-bold text-lg hover:bg-indigo-600 transition shadow-lg border-b-4 border-indigo-700 active:translate-y-1 active:border-b-0">
+                            🧩 選擇提示
+                        </button>
+                        <button onclick="toggleVoiceFeedback()" id="voice-btn" class="bg-gray-500 text-white p-3 rounded-xl font-bold text-lg hover:bg-gray-600 transition shadow-lg border-b-4 border-gray-700 active:translate-y-1 active:border-b-0">
+                            🔇 語音回饋
+                        </button>
+                        <button onclick="generateRandomMission()" class="bg-emerald-500 text-white p-3 rounded-xl font-bold text-lg hover:bg-emerald-600 transition shadow-lg border-b-4 border-emerald-700 active:translate-y-1 active:border-b-0 animate-glow">
+                            🎲 抽新任務
+                        </button>
+                        <button onclick="toggleLevel()" id="level-switch-btn" class="bg-purple-500 text-white p-3 rounded-xl font-bold text-lg hover:bg-purple-600 transition shadow-lg border-b-4 border-purple-700 active:translate-y-1 active:border-b-0">
+                            🏖️ 去沙灘
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="game-stage" class="rounded-3xl h-[400px] md:h-[500px] border-8 border-slate-700 shadow-[0_0_30px_rgba(0,0,0,0.5)] cursor-crosshair relative">
+                
+                <div id="scene-bg" class="absolute inset-0 overflow-hidden bg-[#bae6fd]">
+                    <div class="absolute top-6 right-10 w-20 h-20 bg-[#fde047] rounded-full shadow-[0_0_40px_rgba(253,224,71,0.6)] z-0"></div>
+                    <svg class="absolute top-10 left-[15%] w-24 h-16 opacity-90 z-0" viewBox="0 0 24 24" fill="#fff" stroke="#334155" stroke-width="1.5" stroke-linejoin="round">
+                        <path d="M17.5 19C19.9853 19 22 16.9853 22 14.5C22 12.1325 20.176 10.2048 17.8596 10.0166C17.375 7.18113 14.9213 5 12 5C8.88566 5 6.3134 7.33777 6.02796 10.3606C3.7663 10.7412 2 12.6841 2 15C2 17.7614 4.23858 20 7 20H17.5Z"/>
+                    </svg>
+                    <svg class="absolute top-20 right-[25%] w-16 h-10 opacity-80 z-0" viewBox="0 0 24 24" fill="#fff" stroke="#334155" stroke-width="1.5" stroke-linejoin="round">
+                        <path d="M17.5 19C19.9853 19 22 16.9853 22 14.5C22 12.1325 20.176 10.2048 17.8596 10.0166C17.375 7.18113 14.9213 5 12 5C8.88566 5 6.3134 7.33777 6.02796 10.3606C3.7663 10.7412 2 12.6841 2 15C2 17.7614 4.23858 20 7 20H17.5Z"/>
+                    </svg>
+                    <div id="ground-layer" class="absolute bottom-0 w-full h-[45%] bg-[#86efac] border-t-2 border-emerald-400 transition-colors duration-1000 z-0"></div>
+                </div>
+                
+                <div id="characters-container" class="absolute inset-0 z-10"></div>
+                <div class="flashlight-overlay" id="flashlight"></div>
+            </div>
+
+            <div class="flex flex-col items-center bg-slate-700 p-6 rounded-2xl border-2 border-slate-600 shadow-xl relative mt-2">
+                <div id="feedback-icon" class="absolute -top-10 text-6xl opacity-0 transition-opacity duration-300 drop-shadow-lg z-50"></div>
+                <button id="mic-btn" onclick="startSpeechRecognition()" class="bg-rose-500 text-white px-10 py-5 rounded-full font-black text-2xl md:text-3xl hover:bg-rose-600 transition-all shadow-[0_8px_0_#9f1239] active:translate-y-[8px] active:shadow-none flex items-center gap-3">
+                    🎙️ 講出目標
+                </button>
+                <p class="text-slate-400 mt-4 text-sm font-bold tracking-wider">按下並讀出句子（例：我見到睇書嗰個女仔）</p>
+            </div>
+            
+        </div>
+    </div>
+
+    <script>
+        const level1Data = [
+            { action: '睇書', person: '女仔', emoji: '📖' },
+            { action: '食蘋果', person: '男仔', emoji: '🍎' },
+            { action: '影相', person: '女仔', emoji: '📷' },
+            { action: '踢波', person: '男仔', emoji: '⚽' },
+            { action: '戴帽', person: '女仔', emoji: '🧢' },
+            { action: '飲水', person: '男仔', emoji: '💧' }
+        ];
+
+        const level2Data = [
+            { action: '玩沙', person: '男仔', emoji: '🪣' },
+            { action: '游水', person: '女仔', emoji: '🛟' },
+            { action: '飲果汁', person: '男仔', emoji: '🧃' },
+            { action: '食雪糕', person: '女仔', emoji: '🍦' },
+            { action: '戴黑超', person: '男仔', emoji: '🕶️' },
+            { action: '執貝殼', person: '女仔', emoji: '🐚' }
+        ];
+
+        const safeSlots = [
+            { bottom: '5%', left: '8%', zIndex: 32 },   
+            { bottom: '15%', left: '38%', zIndex: 30 }, 
+            { bottom: '8%', left: '68%', zIndex: 31 },  
+            { bottom: '28%', left: '15%', zIndex: 12 }, 
+            { bottom: '34%', left: '45%', zIndex: 10 }, 
+            { bottom: '26%', left: '72%', zIndex: 11 }  
+        ];
+
+        let currentLevel = 1;
+        let currentTarget = null;
+        let score = 0;
+        let isGameActive = false;
+        let isFlashlightLocked = false;
+        
+        let currentHintMode = 0; // 0: 隱藏, 1: 句式, 2: 選擇
+        let isVoiceFeedbackEnabled = false;
+
+        const stage = document.getElementById('game-stage');
+        
+        function updateFlashlight(e) {
+            if (isFlashlightLocked) return; 
+            const rect = stage.getBoundingClientRect();
+            let clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            let clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            stage.style.setProperty('--x', `${clientX - rect.left}px`);
+            stage.style.setProperty('--y', `${clientY - rect.top}px`);
+        }
+
+        stage.addEventListener('mousemove', updateFlashlight);
+        stage.addEventListener('touchmove', (e) => { 
+            if(e.target === stage || stage.contains(e.target)) { e.preventDefault(); }
+            updateFlashlight(e); 
+        }, { passive: false });
+
+        // ===== 分層提示系統 =====
+        function toggleHint(mode) {
+            const container = document.getElementById('hint-container');
+            const level1 = document.getElementById('hint-level-1');
+            const level2 = document.getElementById('hint-level-2');
+            const btn1 = document.getElementById('hint-btn-1');
+            const btn2 = document.getElementById('hint-btn-2');
+
+            // 如果點擊當前開啟的模式，則隱藏提示
+            if (currentHintMode === mode) {
+                currentHintMode = 0;
+                container.classList.add('hidden');
+                container.classList.remove('flex');
+                btn1.classList.remove('ring-4', 'ring-sky-300');
+                btn2.classList.remove('ring-4', 'ring-indigo-300');
+                return;
+            }
+
+            // 開啟新模式
+            currentHintMode = mode;
+            container.classList.remove('hidden');
+            container.classList.add('flex');
+
+            if (mode === 1) {
+                level1.classList.remove('hidden');
+                level2.classList.add('hidden');
+                level2.classList.remove('flex');
+                btn1.classList.add('ring-4', 'ring-sky-300');
+                btn2.classList.remove('ring-4', 'ring-indigo-300');
+            } else if (mode === 2) {
+                level1.classList.add('hidden');
+                level2.classList.remove('hidden');
+                level2.classList.add('flex');
+                btn2.classList.add('ring-4', 'ring-indigo-300');
+                btn1.classList.remove('ring-4', 'ring-sky-300');
+                updateDropdownOptions();
+            }
+        }
+
+        function updateDropdownOptions() {
+            const actionSelect = document.getElementById('action-select');
+            actionSelect.innerHTML = '<option value="">(選擇動作)</option>';
+            
+            const activeData = currentLevel === 1 ? level1Data : level2Data;
+            // 隨機打亂動作選項
+            const actions = shuffleArray([...new Set(activeData.map(d => d.action))]);
+            
+            actions.forEach(act => {
+                const opt = document.createElement('option');
+                opt.value = act;
+                opt.textContent = act;
+                actionSelect.appendChild(opt);
+            });
+            
+            resetDropdowns();
+        }
+
+        function resetDropdowns() {
+            document.getElementById('action-select').value = '';
+            document.getElementById('person-select').value = '';
+            document.getElementById('dropdown-feedback').classList.add('hidden');
+        }
+
+        function checkDropdownAnswer() {
+            if (!currentTarget) return;
+            const actionVal = document.getElementById('action-select').value;
+            const personVal = document.getElementById('person-select').value;
+            const feedback = document.getElementById('dropdown-feedback');
+            
+            if (actionVal === "" || personVal === "") {
+                feedback.classList.add('hidden');
+                return;
+            }
+
+            feedback.classList.remove('hidden');
+            if (actionVal === currentTarget.action && personVal === currentTarget.person) {
+                feedback.textContent = "✅ 句子啱啦！㩒下面按鈕用錄音讀出嚟！";
+                feedback.className = "text-sm md:text-base font-bold px-4 py-2 rounded-lg w-full bg-emerald-100 text-emerald-700 border-2 border-emerald-300 animate-pulse";
+                setTimeout(() => feedback.classList.remove('animate-pulse'), 1000);
+            } else {
+                feedback.textContent = "❌ 唔係呢個組合喎，再睇清楚啲！";
+                feedback.className = "text-sm md:text-base font-bold px-4 py-2 rounded-lg w-full bg-rose-100 text-rose-700 border-2 border-rose-300 animate-wrong";
+                setTimeout(() => feedback.classList.remove('animate-wrong'), 400);
+            }
+        }
+
+        function toggleVoiceFeedback() {
+            isVoiceFeedbackEnabled = !isVoiceFeedbackEnabled;
+            const btn = document.getElementById('voice-btn');
+            if (isVoiceFeedbackEnabled) {
+                btn.innerHTML = '🔊 語音回饋';
+                btn.classList.replace('bg-gray-500', 'bg-indigo-500');
+                btn.classList.replace('hover:bg-gray-600', 'hover:bg-indigo-600');
+                btn.classList.replace('border-gray-700', 'border-indigo-700');
+                const utterance = new SpeechSynthesisUtterance("語音回饋已開啟");
+                utterance.lang = 'zh-HK'; window.speechSynthesis.speak(utterance);
+            } else {
+                btn.innerHTML = '🔇 語音回饋';
+                btn.classList.replace('bg-indigo-500', 'bg-gray-500');
+                btn.classList.replace('hover:bg-indigo-600', 'hover:bg-gray-600');
+                btn.classList.replace('border-indigo-700', 'border-gray-700');
+            }
+        }
+
+        function speakFeedback(text) {
+            if (!isVoiceFeedbackEnabled) return;
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'zh-HK';
+            utterance.rate = 0.85; 
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // ===== 生成角色 SVG =====
+        function generateCharacterSVG(charData, scale = 1) {
+            const isBoy = charData.person === '男仔';
+            const action = charData.action;
+            
+            const shirtColors = ['#f87171', '#60a5fa', '#34d399', '#fbbf24', '#a78bfa', '#f472b6'];
+            const colorIndex = (action.length + (isBoy ? 1 : 0)) % shirtColors.length;
+            const shirtColor = shirtColors[colorIndex];
+            const skinColor = '#fde047'; 
+            const hairColor = isBoy ? '#1e293b' : '#78350f';
+
+            let leftHandX = 15, leftHandY = 105;
+            let rightHandX = 105, rightHandY = 105;
+
+            if (['食蘋果', '飲水', '飲果汁', '食雪糕'].includes(action)) {
+                leftHandX = 45; leftHandY = 95; 
+            } else if (action === '睇書') {
+                leftHandX = 48; leftHandY = 105; 
+                rightHandX = 72; rightHandY = 105;
+            } else if (action === '影相') {
+                leftHandX = 46; leftHandY = 80; 
+                rightHandX = 74; rightHandY = 80;
+            } else if (action === '玩沙') {
+                leftHandX = 35; leftHandY = 105; 
+            } else if (action === '執貝殼') {
+                leftHandX = 45; leftHandY = 105; 
+            } else if (action === '游水') {
+                leftHandX = 20; leftHandY = 95;  
+                rightHandX = 100; rightHandY = 95;
+            }
+
+            let svg = `<svg viewBox="-10 -10 140 180" class="w-24 h-32 sm:w-32 sm:h-40 md:w-40 md:h-48 overflow-visible" style="filter: drop-shadow(0px 8px 10px rgba(0,0,0,0.25)); transform: scale(${scale});">`;
+            
+            svg += `<ellipse cx="60" cy="155" rx="35" ry="8" fill="rgba(0,0,0,0.15)" stroke="none" />`;
+            svg += `<g stroke="none">`;
+            
+            if (!isBoy) {
+                svg += `<circle cx="30" cy="55" r="18" fill="${hairColor}" />`;
+                svg += `<circle cx="90" cy="55" r="18" fill="${hairColor}" />`;
+            }
+
+            let legClass = action === '踢波' ? `transform="rotate(-30 70 120)"` : '';
+            svg += `<path d="M 45 100 L 45 145" stroke="${skinColor}" stroke-width="14" fill="none" stroke-linecap="round"/>`;
+            svg += `<ellipse cx="40" cy="148" rx="14" ry="10" fill="#333" />`;
+            svg += `<g ${legClass}>
+                <path d="M 75 100 L 75 145" stroke="${skinColor}" stroke-width="14" fill="none" stroke-linecap="round"/>
+                <ellipse cx="80" cy="148" rx="14" ry="10" fill="#333" />
+            </g>`;
+
+            svg += `<rect x="30" y="70" width="60" height="50" rx="20" fill="${shirtColor}" />`;
+            svg += `<circle cx="60" cy="50" r="35" fill="${skinColor}" />`;
+
+            svg += `<path d="M 25 50 A 35 35 0 0 1 95 50 Z" fill="${hairColor}" />`;
+            if (isBoy) {
+                svg += `<path d="M 25 50 L 35 56 L 45 46 L 60 56 L 75 46 L 85 56 L 95 50 Z" fill="${hairColor}" />`;
+            } else {
+                svg += `<path d="M 25 50 Q 60 58 95 50 Z" fill="${hairColor}" />`;
+            }
+
+            svg += `<path d="M 35 85 L ${leftHandX} ${leftHandY}" stroke="${skinColor}" stroke-width="12" fill="none" stroke-linecap="round" />`;
+            svg += `<path d="M 85 85 L ${rightHandX} ${rightHandY}" stroke="${skinColor}" stroke-width="12" fill="none" stroke-linecap="round" />`;
+
+            if (action === '戴帽') {
+                svg += `<path d="M 15 35 Q 60 -5 105 35 L 120 35 L 120 45 L 15 45 Z" fill="#ef4444" stroke="#1e293b" stroke-width="2" stroke-linejoin="round"/>`;
+                svg += `<circle cx="60" cy="15" r="8" fill="#ef4444" stroke="#1e293b" stroke-width="2"/>`;
+            }
+
+            svg += `
+                <circle cx="48" cy="60" r="5" fill="#000" />
+                <circle cx="49" cy="58" r="2" fill="#fff" />
+                <circle cx="72" cy="60" r="5" fill="#000" />
+                <circle cx="73" cy="58" r="2" fill="#fff" />
+                <ellipse cx="38" cy="65" rx="6" ry="3.5" fill="#fca5a5" opacity="0.8"/>
+                <ellipse cx="82" cy="65" rx="6" ry="3.5" fill="#fca5a5" opacity="0.8"/>
+                <path d="M 55 68 Q 60 74 65 68" stroke="#000" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            `;
+
+            if (action === '戴黑超') {
+                svg += `
+                    <path d="M 34 56 Q 45 54 52 60 Q 45 66 34 60 Z" fill="#1e293b" stroke="#000" stroke-width="1"/>
+                    <path d="M 68 56 Q 79 54 86 60 Q 79 66 68 60 Z" fill="#1e293b" stroke="#000" stroke-width="1"/>
+                    <path d="M 52 58 Q 60 56 68 58" stroke="#1e293b" stroke-width="3" fill="none" />
+                    <path d="M 34 58 L 25 51" stroke="#1e293b" stroke-width="3" />
+                    <path d="M 86 58 L 95 51" stroke="#1e293b" stroke-width="3" />
+                `;
+            }
+
+            svg += `</g>`;
+
+            let propSVG = '';
+            if (action === '食雪糕') {
+                propSVG += `<polygon points="38,92 52,92 45,115" fill="#fcd34d" stroke="#1e293b" stroke-width="2" stroke-linejoin="round"/>`;
+                propSVG += `<path d="M 38 92 Q 45 78 52 92 Z" fill="#fff" stroke="#1e293b" stroke-width="2" stroke-linejoin="round"/>`;
+            } else if (action === '飲水') {
+                propSVG += `<rect x="38" y="70" width="14" height="26" rx="4" fill="#e0f2fe" stroke="#1e293b" stroke-width="1.5"/>`;
+                propSVG += `<path d="M 38 82 L 52 82 L 52 92 Q 52 96 48 96 L 42 96 Q 38 96 38 92 Z" fill="#38bdf8" />`;
+                propSVG += `<rect x="42" y="64" width="6" height="6" rx="1" fill="#3b82f6" stroke="#1e293b" stroke-width="1.5"/>`;
+            } else if (action === '食蘋果') {
+                propSVG += `<circle cx="45" cy="85" r="10" fill="#ef4444" stroke="#1e293b" stroke-width="2"/>`;
+                propSVG += `<path d="M 45 75 Q 50 71 52 75 Q 48 79 45 75 Z" fill="#22c55e" stroke="#1e293b" stroke-width="1.5"/>`;
+            } else if (action === '飲果汁') {
+                propSVG += `<rect x="36" y="80" width="18" height="24" rx="2" fill="#4ade80" stroke="#1e293b" stroke-width="2"/>`;
+                propSVG += `<line x1="42" y1="80" x2="40" y2="70" stroke="#fcd34d" stroke-width="2" stroke-linecap="round"/>`;
+                propSVG += `<circle cx="45" cy="92" r="3" fill="#ef4444"/>`;
+            } else if (action === '睇書') {
+                propSVG += `<rect x="36" y="90" width="36" height="22" rx="2" fill="#fff" stroke="#1e293b" stroke-width="2"/>`;
+                propSVG += `<line x1="54" y1="90" x2="54" y2="112" stroke="#1e293b" stroke-width="2"/>`;
+            } else if (action === '影相') {
+                propSVG += `<rect x="42" y="74" width="26" height="18" rx="3" fill="#94a3b8" stroke="#1e293b" stroke-width="2"/>`;
+                propSVG += `<circle cx="55" cy="83" r="6" fill="#334155" stroke="#1e293b" stroke-width="2"/>`;
+                propSVG += `<rect x="58" y="70" width="6" height="4" rx="1" fill="#cbd5e1" stroke="#1e293b" stroke-width="1.5"/>`;
+            } else if (action === '玩沙') {
+                propSVG += `<path d="M 33 110 Q 40 95 47 110" fill="none" stroke="#94a3b8" stroke-width="2"/>`;
+                propSVG += `<polygon points="30,110 50,110 46,128 34,128" fill="#ef4444" stroke="#1e293b" stroke-width="2" stroke-linejoin="round"/>`;
+                propSVG += `<line x1="30" y1="110" x2="50" y2="110" stroke="#1e293b" stroke-width="2"/>`;
+            } else if (action === '執貝殼') {
+                propSVG += `<path d="M 36 102 Q 45 92 54 102 Q 52 112 45 112 Q 38 112 36 102 Z" fill="#ffedd5" stroke="#1e293b" stroke-width="2" stroke-linejoin="round"/>`;
+                propSVG += `<path d="M 45 112 L 45 100 M 41 110 L 43 100 M 49 110 L 47 100" stroke="#1e293b" stroke-width="1.5" stroke-linecap="round"/>`;
+            } else if (action === '游水') {
+                propSVG += `<path d="M 20 100 Q 60 125 100 100" fill="none" stroke="#1e293b" stroke-width="16" stroke-linecap="round"/>`; 
+                propSVG += `<path d="M 20 100 Q 60 125 100 100" fill="none" stroke="#f43f5e" stroke-width="12" stroke-linecap="round"/>`;
+                propSVG += `<path d="M 32 108 L 38 114 M 88 108 L 82 114" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`;
+            } else if (action === '踢波') {
+                propSVG += `<circle cx="85" cy="138" r="12" fill="#ffffff" stroke="#1e293b" stroke-width="2"/>`;
+                propSVG += `<path d="M 85 132 L 80 136 L 82 143 L 88 143 L 90 136 Z" fill="#1e293b"/>`;
+                propSVG += `<line x1="85" y1="132" x2="85" y2="126" stroke="#1e293b" stroke-width="1.5"/>`;
+                propSVG += `<line x1="80" y1="136" x2="74" y2="135" stroke="#1e293b" stroke-width="1.5"/>`;
+                propSVG += `<line x1="90" y1="136" x2="96" y2="135" stroke="#1e293b" stroke-width="1.5"/>`;
+            }
+
+            svg += propSVG;
+            svg += `<circle cx="${leftHandX}" cy="${leftHandY}" r="5" fill="${skinColor}" />`;
+            svg += `<circle cx="${rightHandX}" cy="${rightHandY}" r="5" fill="${skinColor}" />`;
+            
+            svg += `</svg>`;
+            return svg;
+        }
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function renderSceneWithTarget(targetData) {
+            const container = document.getElementById('characters-container');
+            container.innerHTML = '';
+
+            const activeData = currentLevel === 1 ? level1Data : level2Data;
+            let selectedChars = [targetData];
+            let availableOthers = activeData.filter(d => d.action !== targetData.action || d.person !== targetData.person);
+            availableOthers = shuffleArray([...availableOthers]);
+            
+            while(selectedChars.length < 6 && availableOthers.length > 0) {
+                selectedChars.push(availableOthers.pop());
+            }
+
+            selectedChars = shuffleArray(selectedChars);
+            
+            selectedChars.forEach((charData, index) => {
+                const slot = safeSlots[index];
+                const div = document.createElement('div');
+                div.className = 'character-sprite animate-pop';
+                div.style.bottom = slot.bottom;
+                div.style.left = slot.left;
+                div.style.zIndex = slot.zIndex;
+                
+                div.dataset.emoji = charData.emoji;
+                div.innerHTML = generateCharacterSVG(charData);
+                div.onclick = () => checkAnswer(charData.action, charData.person, div);
+                
+                container.appendChild(div);
+            });
+        }
+
+        function generateRandomMission() {
+            if (isFlashlightLocked) playSwitchSound();
+
+            const activeData = currentLevel === 1 ? level1Data : level2Data;
+            
+            let newTarget;
+            do {
+                newTarget = activeData[Math.floor(Math.random() * activeData.length)];
+            } while (currentTarget && newTarget.action === currentTarget.action && activeData.length > 1);
+            
+            currentTarget = newTarget;
+            isGameActive = true;
+            
+            isFlashlightLocked = false;
+            document.getElementById('flashlight').classList.remove('lights-on');
+
+            const missionVisual = document.getElementById('mission-visual');
+            missionVisual.innerHTML = generateCharacterSVG(currentTarget, 0.9);
+            missionVisual.firstElementChild.classList.add('animate-pop');
+            
+            // 如果是在選擇模式下，重置選項和提示
+            if (currentHintMode === 2) {
+                updateDropdownOptions();
+            }
+            
+            playStartSound();
+            hideFeedback();
+            renderSceneWithTarget(currentTarget);
+        }
+
+        function checkAnswer(action, person, element) {
+            if (!isGameActive) {
+                showVisualFeedback("💡", "請先抽新任務");
+                return;
+            }
+
+            if (currentTarget && action === currentTarget.action && person === currentTarget.person) {
+                playSwitchSound();
+
+                element.classList.add('target-illuminated');
+                
+                isFlashlightLocked = true;
+                const rect = element.getBoundingClientRect();
+                const stageRect = stage.getBoundingClientRect();
+                const lockX = rect.left - stageRect.left + (rect.width / 2);
+                const lockY = rect.top - stageRect.top + (rect.height / 2);
+                
+                stage.style.setProperty('--x', `${lockX}px`);
+                stage.style.setProperty('--y', `${lockY}px`);
+                
+                document.getElementById('flashlight').classList.add('lights-on');
+                
+                score++;
+                document.getElementById('score-display').textContent = score;
+                
+                showVisualFeedback("✅", "破案");
+                speakFeedback(`啱喇！我見到，${currentTarget.action}嗰個${currentTarget.person}。`);
+                
+                setTimeout(() => {
+                    playSuccessSound();
+                    playCheerSound();
+                    if (window.confetti) confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 }, zIndex: 9999, colors: ['#10b981', '#fbbf24', '#ffffff'] });
+                }, 300);
+
+                isGameActive = false; 
+            } else {
+                element.classList.add('animate-wrong');
+                setTimeout(() => element.classList.remove('animate-wrong'), 400);
+                showVisualFeedback("❌", "錯誤");
+                playErrorSound();
+                speakFeedback("唔係呢個呀，再搵下啦。");
+            }
+        }
+
+        function toggleLevel() {
+            if (isFlashlightLocked) playSwitchSound();
+
+            const ground = document.getElementById('ground-layer');
+            const switchBtn = document.getElementById('level-switch-btn');
+
+            if (currentLevel === 1) {
+                currentLevel = 2;
+                ground.className = "absolute bottom-0 w-full h-[45%] bg-[#fde047] border-t-2 border-yellow-300 transition-colors duration-1000 z-0";
+                switchBtn.innerHTML = "🌲 返公園";
+            } else {
+                currentLevel = 1;
+                ground.className = "absolute bottom-0 w-full h-[45%] bg-[#86efac] border-t-2 border-emerald-400 transition-colors duration-1000 z-0";
+                switchBtn.innerHTML = "🏖️ 去沙灘";
+            }
+
+            isGameActive = false;
+            isFlashlightLocked = false;
+            document.getElementById('flashlight').classList.remove('lights-on');
+            currentTarget = null;
+            document.getElementById('characters-container').innerHTML = '';
+            document.getElementById('mission-visual').innerHTML = '<div class="text-6xl opacity-30 filter grayscale">❓</div>';
+            
+            // 重置提示層
+            if (currentHintMode === 2) updateDropdownOptions();
+            
+            hideFeedback();
+        }
+
+        // ====== 語音識別功能 ======
+        function startSpeechRecognition() {
+            if (!currentTarget) { showVisualFeedback("💡", "請先抽任務"); return; }
+            
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) { 
+                alert("⚠️ 你的設備或瀏覽器不支援語音功能。\\n請確認你使用的是最新的 Google Chrome 或 Safari。"); 
+                return; 
+            }
+
+            const recognition = new SpeechRecognition();
+            recognition.lang = 'zh-HK'; 
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+
+            const micBtn = document.getElementById('mic-btn');
+            
+            function resetMicBtn() {
+                micBtn.innerHTML = "🎙️ 講出目標";
+                micBtn.classList.replace('bg-amber-500', 'bg-rose-500');
+                micBtn.classList.remove('animate-pulse');
+                micBtn.disabled = false;
+            }
+
+            micBtn.innerHTML = "📡 接收情報中...";
+            micBtn.classList.replace('bg-rose-500', 'bg-amber-500');
+            micBtn.classList.add('animate-pulse');
+            micBtn.disabled = true;
+
+            try { recognition.start(); } catch (e) {
+                alert("啟動麥克風失敗：" + e.message);
+                resetMicBtn(); return;
+            }
+
+            recognition.onresult = (event) => {
+                const speechResult = event.results[0][0].transcript;
+                console.log("語音辨識結果:", speechResult);
+                
+                if (speechResult.includes(currentTarget.action) && speechResult.includes(currentTarget.person)) {
+                    const allSprites = document.querySelectorAll('.character-sprite');
+                    allSprites.forEach(sprite => {
+                        if (sprite.dataset.emoji === currentTarget.emoji) sprite.click();
+                    });
+                } else {
+                    showVisualFeedback("❓", "聽唔清楚");
+                    playErrorSound();
+                    speakFeedback("聽唔清楚，試多次啦！");
+                }
+                resetMicBtn(); 
+            };
+
+            recognition.onerror = (event) => {
+                if (event.error === 'not-allowed') {
+                    alert("⚠️ 無法使用麥克風！\\n請在瀏覽器彈出視窗按「允許」。\\n如果之前按了拒絕，請前往 iPad 的「設定 > Safari > 麥克風」中選擇「允許」。");
+                } else if (event.error === 'no-speech') {
+                    showVisualFeedback("⚠️", "聽唔到聲音");
+                } else {
+                    showVisualFeedback("⚠️", "系統錯誤: " + event.error);
+                }
+                resetMicBtn(); 
+            };
+            
+            recognition.onend = () => { resetMicBtn(); };
+            recognition.onnomatch = () => { showVisualFeedback("❓", "無法識別"); resetMicBtn(); }
+        }
+
+        function showVisualFeedback(emoji, logMsg) {
+            const icon = document.getElementById('feedback-icon');
+            icon.textContent = emoji;
+            icon.style.opacity = '1';
+            icon.style.transform = 'scale(1.5)';
+            setTimeout(() => icon.style.transform = 'scale(1)', 200);
+            setTimeout(() => icon.style.opacity = '0', 2000);
+        }
+
+        function hideFeedback() { document.getElementById('feedback-icon').style.opacity = '0'; }
+
+        // --- 音效設定 ---
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioContext();
+
+        function playSwitchSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const t = audioCtx.currentTime;
+            const osc1 = audioCtx.createOscillator();
+            const gain1 = audioCtx.createGain();
+            osc1.type = 'square';
+            osc1.frequency.setValueAtTime(800, t);
+            osc1.frequency.exponentialRampToValueAtTime(100, t + 0.04);
+            gain1.gain.setValueAtTime(0.5, t);
+            gain1.gain.exponentialRampToValueAtTime(0.01, t + 0.04);
+            osc1.connect(gain1); gain1.connect(audioCtx.destination);
+            osc1.start(t); osc1.stop(t + 0.04);
+        }
+        function playCheerSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const duration = 2.0;
+            const bufferSize = audioCtx.sampleRate * duration;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+            const noiseSource = audioCtx.createBufferSource();
+            noiseSource.buffer = buffer;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'bandpass'; filter.frequency.value = 1200; filter.Q.value = 0.8;
+            const gainNode = audioCtx.createGain();
+            gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0.6, audioCtx.currentTime + 0.3);
+            gainNode.gain.setValueAtTime(0.6, audioCtx.currentTime + 1.2);
+            gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + duration);
+            noiseSource.connect(filter); filter.connect(gainNode); gainNode.connect(audioCtx.destination);
+            noiseSource.start();
+        }
+        function playStartSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(300, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.2);
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+        }
+        function playSuccessSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; 
+            notes.forEach((freq, i) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                const startTime = audioCtx.currentTime + (i * 0.1);
+                osc.frequency.setValueAtTime(freq, startTime);
+                gain.gain.setValueAtTime(0, startTime);
+                gain.gain.linearRampToValueAtTime(0.3, startTime + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.01, startTime + 0.4);
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                osc.start(startTime); osc.stop(startTime + 0.4);
+            });
+        }
+        function playErrorSound() {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(150, audioCtx.currentTime); 
+            osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.2); 
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+        }
+    </script>
+</body>
+</html>
